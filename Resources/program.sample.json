@@ -1,0 +1,49 @@
+{
+  "name": "Hypertrophy 4 Days",
+  "notes": "Simple split to import",
+  "days": [
+    {
+      "name": "Day 1 - Upper",
+      "exercises": [
+        {
+          "name": "Barbell bench press",
+          "notes": "Controlled tempo",
+          "sets": [
+            { "reps": 8, "weight": 60 },
+            { "reps": 8, "weight": 60 },
+            { "reps": 8, "weight": 60 }
+          ]
+        },
+        {
+          "name": "Lat pulldown (wide grip)",
+          "sets": [
+            { "reps": 10, "weight": 45 },
+            { "reps": 10, "weight": 45 },
+            { "reps": 10, "weight": 45 }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Day 2 - Lower",
+      "exercises": [
+        {
+          "name": "Back squat",
+          "sets": [
+            { "reps": 5, "weight": 80 },
+            { "reps": 5, "weight": 80 },
+            { "reps": 5, "weight": 80 }
+          ]
+        },
+        {
+          "name": "Romanian deadlift",
+          "sets": [
+            { "reps": 8, "weight": 70 },
+            { "reps": 8, "weight": 70 },
+            { "reps": 8, "weight": 70 }
+          ]
+        }
+      ]
+    }
+  ]
+}

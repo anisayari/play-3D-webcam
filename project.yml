@@ -1,0 +1,22 @@
+name: WorkoutTracker
+options:
+  bundleIdPrefix: com.anisayari
+  deploymentTarget:
+    iOS: 16.0
+settings:
+  base:
+    MARKETING_VERSION: 1.0
+    CURRENT_PROJECT_VERSION: 1
+    INFOPLIST_FILE: App/Info.plist
+    PRODUCT_BUNDLE_IDENTIFIER: com.anisayari.workout-tracker
+targets:
+  WorkoutTracker:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Models
+      - Store
+      - Views
+    resources:
+      - Resources
