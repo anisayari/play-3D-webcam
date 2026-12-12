@@ -5,25 +5,25 @@ import SwiftUI
 final class WorkoutStore: ObservableObject {
     @Published var data: AppData {
         didSet {
-            guard !isLoading else { return }
+            guard !applyingSnapshot else { return }
             save()
         }
     }
     @Published var lastError: String?
 
-    private var isLoading = false
+    private var applyingSnapshot = false
     private var file: WorkoutFile
 
-    init() {
-        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        self.file = WorkoutFile(url: folder.appendingPathComponent("workout-data.json"))
+    init(fileURL: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("workout-data.json")) {
+        self.file = WorkoutFile(url: fileURL)
         self.data = AppData.empty()
         load()
     }
 
     func load() {
-        isLoading = true
-        defer { isLoading = false }
+        applyingSnapshot = true
+        defer { applyingSnapshot = false }
         do {
             data = try file.load()
         } catch {
@@ -66,24 +66,10 @@ final class WorkoutStore: ObservableObject {
     }
 
     func importPrograms(from raw: Data) throws {
-        let templates = try ProgramImport.decodeTemplates(from: raw)
-        guard !templates.isEmpty else {
-            lastError = "No programs found in JSON"
-            return
-        }
-        let newPrograms = templates.map { $0.toProgram() }
-        data.programs.insert(contentsOf: newPrograms, at: 0)
-    }
-
-    func importPrograms(from jsonText: String) {
-        guard let data = jsonText.data(using: .utf8) else {
-            lastError = "JSON text is not valid UTF-8"
-            return
-        }
-        do {
-            try importPrograms(from: data)
-        } catch {
-            lastError = "Import failed: \(error.localizedDescription)"
-        }
+        let next = try file.importingPrograms(from: raw, into: data)
+        applyingSnapshot = true
+        defer { applyingSnapshot = false }
+        data = next
+        lastError = nil
     }
 }

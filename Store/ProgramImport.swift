@@ -67,6 +67,7 @@ struct DetailedProgramPayload: Decodable {
         var sets: Int?
         var reps: String?
         var load: String?
+        var weight: Double
 
         enum CodingKeys: String, CodingKey {
             case order
@@ -101,8 +102,21 @@ struct DetailedProgramPayload: Decodable {
             }
             if let number = try? container.decode(Double.self, forKey: .load) {
                 load = String(number)
+                weight = number
             } else {
                 load = try container.decodeIfPresent(String.self, forKey: .load)
+                // Keep qualitative targets such as "bodyweight" or "70% 1RM"
+                // in the notes. Only a bare number is a weight.
+                let text = load?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+                if parts.count == 2, (1...2).contains(parts[1].count), parts[1].allSatisfy(\.isNumber) {
+                    weight = Double(text.replacingOccurrences(of: ",", with: ".")) ?? 0
+                } else {
+                    weight = Double(text) ?? 0
+                }
+            }
+            guard weight.isFinite, weight >= 0 else {
+                throw ProgramImportError.invalidSet
             }
         }
     }
@@ -234,7 +248,7 @@ struct DetailedProgramPayload: Decodable {
             guard max(1, setCount) <= remainingSets else { throw ProgramImportError.tooManySets }
             remainingSets -= max(1, setCount)
             let sets = setCount > 0
-                ? Array(repeating: ExerciseSet(reps: repsValue, weight: 0), count: setCount)
+                ? Array(repeating: ExerciseSet(reps: repsValue, weight: item.weight), count: setCount)
                 : nil
             let noteText = buildExerciseNotes(for: item)
             let noteValue = noteText.isEmpty ? nil : noteText
@@ -272,6 +286,7 @@ struct DetailedProgramPayload: Decodable {
 }
 
 enum ProgramImportError: LocalizedError {
+    case emptyDocument
     case emptyProgramName
     case invalidCount
     case tooManySets
@@ -279,10 +294,11 @@ enum ProgramImportError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .emptyDocument: return "No programs found in JSON."
         case .emptyProgramName: return "Each program needs a name."
         case .invalidCount: return "The number of sets must be a non-negative integer."
         case .tooManySets: return "A single import can contain at most 10,000 sets."
-        case .invalidSet: return "Repetitions and weight cannot be negative."
+        case .invalidSet: return "Repetitions and weight must be finite, non-negative numbers."
         }
     }
 }
@@ -328,6 +344,7 @@ enum ProgramImport {
         // slot, so a repeated list of empty exercises cannot grow unbounded.
         var remainingSets = 10_000
         let document = try JSONDecoder().decode(Document.self, from: data)
+        guard !document.entries.isEmpty else { throw ProgramImportError.emptyDocument }
         return try document.entries.map { entry in
             let template: ProgramTemplate
             switch entry {
@@ -338,7 +355,7 @@ enum ProgramImport {
                         let sets = exercise.sets ?? []
                         guard max(1, sets.count) <= remainingSets else { throw ProgramImportError.tooManySets }
                         remainingSets -= max(1, sets.count)
-                        if sets.contains(where: { $0.reps < 0 || $0.weight < 0 }) {
+                        if sets.contains(where: { $0.reps < 0 || !$0.weight.isFinite || $0.weight < 0 }) {
                             throw ProgramImportError.invalidSet
                         }
                     }
@@ -351,5 +368,16 @@ enum ProgramImport {
             }
             return template
         }
+    }
+}
+
+extension WorkoutFile {
+    /// Validate the complete batch and commit it before publishing it to the UI.
+    mutating func importingPrograms(from raw: Data, into current: AppData) throws -> AppData {
+        let templates = try ProgramImport.decodeTemplates(from: raw)
+        var next = current
+        next.programs.insert(contentsOf: templates.map { $0.toProgram() }, at: 0)
+        try save(next)
+        return next
     }
 }

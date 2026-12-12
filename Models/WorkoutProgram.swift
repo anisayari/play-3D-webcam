@@ -107,6 +107,17 @@ struct WorkoutDay: Identifiable, Codable, Hashable {
         name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Day"
         exercises = try container.decodeIfPresent([WorkoutExercise].self, forKey: .exercises) ?? []
     }
+
+    /// Publish once to the store, even for days containing thousands of sets.
+    func resettingCheckmarks() -> WorkoutDay {
+        var result = self
+        for i in exercises.indices {
+            for j in exercises[i].sets.indices where exercises[i].sets[j].isCompleted {
+                result.exercises[i].sets[j].isCompleted = false
+            }
+        }
+        return result
+    }
 }
 
 struct WorkoutExercise: Identifiable, Codable, Hashable {
@@ -149,6 +160,15 @@ struct WorkoutExercise: Identifiable, Codable, Hashable {
 
     var lastLog: ExerciseLog? {
         logs.max(by: { $0.date < $1.date })
+    }
+
+    var setsForLog: [ExerciseSet] {
+        let completed = sets.filter(\.isCompleted)
+        return completed.isEmpty ? sets : completed
+    }
+
+    var logsNewestFirst: [ExerciseLog] {
+        logs.sorted { $0.date > $1.date }
     }
 }
 

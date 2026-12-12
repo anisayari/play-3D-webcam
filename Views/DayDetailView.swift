@@ -27,9 +27,12 @@ struct DayDetailView: View {
                         .foregroundStyle(Theme.muted)
                 }
 
-                ForEach(day.exercises.indices, id: \.self) { index in
-                    ExerciseSessionCard(exercise: $day.exercises[index]) {
-                        day.exercises.remove(at: index)
+                ForEach($day.exercises) { $exercise in
+                    let id = exercise.id
+                    ExerciseSessionCard(exercise: $exercise) {
+                        if let index = day.exercises.firstIndex(where: { $0.id == id }) {
+                            day.exercises.remove(at: index)
+                        }
                     }
                 }
 
@@ -44,12 +47,13 @@ struct DayDetailView: View {
                 Button("Reset") {
                     showResetAlert = true
                 }
+                .disabled(!day.exercises.contains { $0.sets.contains(where: \.isCompleted) })
             }
         }
         .alert("Reset session?", isPresented: $showResetAlert) {
             Button("Cancel", role: .cancel) {}
             Button("Reset", role: .destructive) {
-                resetSession()
+                day = day.resettingCheckmarks()
             }
         } message: {
             Text("This clears all checkmarks for today.")
@@ -134,20 +138,13 @@ struct DayDetailView: View {
         day.exercises.append(WorkoutExercise(name: trimmed))
         newExerciseName = ""
     }
-
-    private func resetSession() {
-        for exerciseIndex in day.exercises.indices {
-            for setIndex in day.exercises[exerciseIndex].sets.indices {
-                day.exercises[exerciseIndex].sets[setIndex].isCompleted = false
-            }
-        }
-    }
 }
 
 private struct ExerciseSessionCard: View {
     @Binding var exercise: WorkoutExercise
     let onDelete: () -> Void
     @State private var isExpanded = true
+    @State private var confirmingDelete = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -161,15 +158,37 @@ private struct ExerciseSessionCard: View {
                 } label: {
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                 }
+                .accessibilityLabel(isExpanded ? "Hide sets" : "Show sets")
                 Button(role: .destructive) {
-                    onDelete()
+                    if exercise.logs.isEmpty {
+                        onDelete()
+                    } else {
+                        confirmingDelete = true
+                    }
                 } label: {
                     Image(systemName: "trash")
+                }
+                .accessibilityLabel("Delete exercise")
+                .confirmationDialog("Delete this exercise and its history?", isPresented: $confirmingDelete, titleVisibility: .visible) {
+                    Button("Delete exercise and history", role: .destructive, action: onDelete)
+                    Button("Cancel", role: .cancel) {}
                 }
             }
 
             if !exercise.notes.isEmpty {
                 Text(exercise.notes)
+                    .font(Theme.fontCaption)
+                    .foregroundStyle(Theme.muted)
+            }
+
+            NavigationLink {
+                ExerciseDetailView(exercise: $exercise)
+            } label: {
+                Label("History and log workout", systemImage: "clock.arrow.circlepath")
+                    .font(Theme.fontSubheadline)
+            }
+            if let latest = exercise.lastLog {
+                Text("Last workout · \(Formatters.shortDate.string(from: latest.date))")
                     .font(Theme.fontCaption)
                     .foregroundStyle(Theme.muted)
             }
@@ -212,39 +231,25 @@ private struct SessionSetRow: View {
     let onDelete: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                set.isCompleted.toggle()
-            } label: {
-                Image(systemName: set.isCompleted ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(Theme.fg)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Button {
+                    set.isCompleted.toggle()
+                } label: {
+                    Label("Set \(index)", systemImage: set.isCompleted ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(Theme.fg)
+                }
+                .accessibilityValue(set.isCompleted ? "Completed" : "Not completed")
+                Spacer()
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "xmark")
+                }
+                .accessibilityLabel("Delete set \(index)")
             }
 
-            Text("Set \(index)")
-                .font(Theme.fontCaption)
-                .foregroundStyle(Theme.muted)
-                .frame(width: 44, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Reps")
-                    .font(Theme.fontCaption)
-                    .foregroundStyle(Theme.muted)
-                StepperFieldInt(value: $set.reps, step: 1)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Weight")
-                    .font(Theme.fontCaption)
-                    .foregroundStyle(Theme.muted)
-                StepperFieldDouble(value: $set.weight, step: 2.5)
-            }
-
-            Spacer()
-
-            Button(role: .destructive) {
-                onDelete()
-            } label: {
-                Image(systemName: "xmark")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) { fields }
+                VStack(alignment: .leading, spacing: 8) { fields }
             }
         }
         .padding(8)
@@ -253,6 +258,21 @@ private struct SessionSetRow: View {
             RoundedRectangle(cornerRadius: 10)
                 .stroke(Theme.line, lineWidth: 1)
         )
+    }
+
+    @ViewBuilder private var fields: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Reps")
+                .font(Theme.fontCaption)
+                .foregroundStyle(Theme.muted)
+            StepperFieldInt(value: $set.reps, step: 1)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Weight")
+                .font(Theme.fontCaption)
+                .foregroundStyle(Theme.muted)
+            StepperFieldDouble(value: $set.weight, step: 2.5)
+        }
     }
 }
 
@@ -263,17 +283,21 @@ private struct StepperFieldInt: View {
     var body: some View {
         HStack(spacing: 6) {
             StepperButton(label: "minus", action: {
-                value = max(0, value - step)
+                value = value > step ? value - step : 0
             })
+            .accessibilityLabel("Decrease reps")
 
             TextField("0", value: $value, formatter: Formatters.reps)
+                .accessibilityLabel("Reps")
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(.numberPad)
                 .frame(width: 48)
 
             StepperButton(label: "plus", action: {
-                value += step
+                if value <= Int.max - step { value += step }
             })
+            .disabled(value > Int.max - step)
+            .accessibilityLabel("Increase reps")
         }
     }
 }
@@ -287,8 +311,10 @@ private struct StepperFieldDouble: View {
             StepperButton(label: "minus", action: {
                 value = max(0, value - step)
             })
+            .accessibilityLabel("Decrease weight")
 
             TextField("0", value: $value, formatter: Formatters.weight)
+                .accessibilityLabel("Weight")
                 .textFieldStyle(.roundedBorder)
                 .keyboardType(.decimalPad)
                 .frame(width: 64)
@@ -296,6 +322,7 @@ private struct StepperFieldDouble: View {
             StepperButton(label: "plus", action: {
                 value += step
             })
+            .accessibilityLabel("Increase weight")
         }
     }
 }

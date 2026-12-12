@@ -74,7 +74,7 @@ struct ProgramListView: View {
         }
         .sheet(isPresented: $isShowingPaste) {
             PasteJSONSheet { json in
-                store.importPrograms(from: json)
+                try store.importPrograms(from: Data(json.utf8))
             }
         }
         .alert("Error", isPresented: Binding(
@@ -128,7 +128,8 @@ private struct NewProgramSheet: View {
 private struct PasteJSONSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var jsonText = ""
-    let onImport: (String) -> Void
+    @State private var importError: String?
+    let onImport: (String) throws -> Void
 
     var body: some View {
         NavigationStack {
@@ -144,14 +145,26 @@ private struct PasteJSONSheet: View {
             }
             .padding()
             .navigationTitle("Paste JSON")
+            .alert("Import failed", isPresented: Binding(
+                get: { importError != nil },
+                set: { if !$0 { importError = nil } }
+            )) {
+                Button("Edit JSON", role: .cancel) { importError = nil }
+            } message: {
+                Text(importError ?? "")
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Import") {
-                        onImport(jsonText)
-                        dismiss()
+                        do {
+                            try onImport(jsonText)
+                            dismiss()
+                        } catch {
+                            importError = error.localizedDescription
+                        }
                     }
                     .disabled(jsonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }

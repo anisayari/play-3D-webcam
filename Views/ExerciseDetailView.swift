@@ -38,11 +38,12 @@ struct ExerciseDetailView: View {
                         .foregroundStyle(Theme.muted)
                 }
 
-                ForEach(exercise.logs) { log in
+                let logs = exercise.logsNewestFirst
+                ForEach(logs) { log in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(Formatters.shortDate.string(from: log.date))
                             .font(Theme.fontSubheadline)
-                        Text(setSummary(log.sets))
+                        Text(Formatters.setSummary(log.sets))
                             .font(Theme.fontCaption)
                             .foregroundStyle(Theme.muted)
                         if !log.notes.isEmpty {
@@ -53,7 +54,8 @@ struct ExerciseDetailView: View {
                     .padding(.vertical, 4)
                 }
                 .onDelete { offsets in
-                    exercise.logs.remove(atOffsets: offsets)
+                    let ids = Set(offsets.map { logs[$0].id })
+                    exercise.logs.removeAll { ids.contains($0.id) }
                 }
 
                 Button("Log workout") {
@@ -68,17 +70,6 @@ struct ExerciseDetailView: View {
         .sheet(isPresented: $isLogging) {
             LogExerciseView(exercise: $exercise)
         }
-    }
-
-    private func setSummary(_ sets: [ExerciseSet]) -> String {
-        guard !sets.isEmpty else { return "-" }
-        let reps = sets.map { String($0.reps) }.joined(separator: "/")
-        let weight = sets.first?.weight ?? 0
-        if weight > 0 {
-            let weightText = Formatters.weight.string(from: NSNumber(value: weight)) ?? "\(weight)"
-            return "\(sets.count)x [\(reps)] @ \(weightText)"
-        }
-        return "\(sets.count)x [\(reps)]"
     }
 }
 

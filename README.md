@@ -37,6 +37,19 @@ Pour `reps`, une plage comme `"8-12"` conserve le texte dans les notes et initia
 chaque série à huit répétitions. La limite de 10 000 séries par import inclut les
 séances répétées dans le calendrier. Un exercice sans série compte pour une unité.
 
+Une charge `load` numérique initialise toutes les séries de l’exercice. Les chaînes
+comme `"22.5"` et `"22,5"` sont acceptées. Pour la virgule, utiliser une ou deux
+décimales. Les indications comme `"70% 1RM"` restent dans les notes avec une
+charge initiale de zéro. Un lot vide ou invalide est refusé. Si la sauvegarde
+échoue, la liste des programmes reste intacte et le texte collé peut être corrigé
+ou soumis à nouveau.
+
+Dans une séance, ouvrir **History and log workout** puis **Log workout** pour
+enregistrer les séries cochées. Si aucune série n’est cochée, le formulaire
+reprend les séries prévues pour permettre leur modification avant validation.
+**Reset** efface les coches en une seule sauvegarde. Les charges, les répétitions
+et l’historique sont conservés.
+
 L’application conserve une copie du fichier local illisible avant toute nouvelle
 écriture, sous le nom `workout-recovery-<UUID>.json` dans le dossier Documents.
 
@@ -44,7 +57,7 @@ Depuis la racine du projet, les modèles et les imports peuvent être testés av
 Swift 5.7 ou plus récent sans lancer le simulateur.
 
 ```sh
-swiftc Models/WorkoutProgram.swift Models/AppData.swift Store/ProgramImport.swift \
+swiftc Models/WorkoutProgram.swift Models/AppData.swift Models/Formatters.swift Store/ProgramImport.swift \
   Tests/ProgramImportChecks.swift -o /tmp/workout-import-checks
 /tmp/workout-import-checks
 ```

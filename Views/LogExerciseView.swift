@@ -9,8 +9,7 @@ struct LogExerciseView: View {
 
     init(exercise: Binding<WorkoutExercise>) {
         self._exercise = exercise
-        let baseSets = exercise.wrappedValue.sets
-        self._sets = State(initialValue: baseSets.isEmpty ? [ExerciseSet(reps: 8, weight: 0)] : baseSets)
+        self._sets = State(initialValue: exercise.wrappedValue.setsForLog)
         self._date = State(initialValue: Date())
         self._notes = State(initialValue: "")
     }
@@ -52,6 +51,7 @@ struct LogExerciseView: View {
                         exercise.logs.insert(log, at: 0)
                         dismiss()
                     }
+                    .disabled(sets.isEmpty)
                 }
             }
         }
