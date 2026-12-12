@@ -31,11 +31,11 @@ struct WorkoutProgram: Identifiable, Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = (try? container.decode(UUID.self, forKey: .id)) ?? UUID()
-        name = (try? container.decode(String.self, forKey: .name)) ?? "Program"
-        notes = (try? container.decode(String.self, forKey: .notes)) ?? ""
-        days = (try? container.decode([WorkoutDay].self, forKey: .days)) ?? []
-        createdAt = (try? container.decode(Date.self, forKey: .createdAt)) ?? Date()
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Program"
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        days = try container.decodeIfPresent([WorkoutDay].self, forKey: .days) ?? []
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
     }
 
     static func sample() -> WorkoutProgram {
@@ -103,9 +103,9 @@ struct WorkoutDay: Identifiable, Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = (try? container.decode(UUID.self, forKey: .id)) ?? UUID()
-        name = (try? container.decode(String.self, forKey: .name)) ?? "Day"
-        exercises = (try? container.decode([WorkoutExercise].self, forKey: .exercises)) ?? []
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Day"
+        exercises = try container.decodeIfPresent([WorkoutExercise].self, forKey: .exercises) ?? []
     }
 }
 
@@ -140,15 +140,15 @@ struct WorkoutExercise: Identifiable, Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = (try? container.decode(UUID.self, forKey: .id)) ?? UUID()
-        name = (try? container.decode(String.self, forKey: .name)) ?? "Exercise"
-        notes = (try? container.decode(String.self, forKey: .notes)) ?? ""
-        sets = (try? container.decode([ExerciseSet].self, forKey: .sets)) ?? []
-        logs = (try? container.decode([ExerciseLog].self, forKey: .logs)) ?? []
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decodeIfPresent(String.self, forKey: .name) ?? "Exercise"
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        sets = try container.decodeIfPresent([ExerciseSet].self, forKey: .sets) ?? []
+        logs = try container.decodeIfPresent([ExerciseLog].self, forKey: .logs) ?? []
     }
 
     var lastLog: ExerciseLog? {
-        logs.sorted(by: { $0.date > $1.date }).first
+        logs.max(by: { $0.date < $1.date })
     }
 }
 
@@ -171,9 +171,9 @@ struct ExerciseSet: Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        reps = (try? container.decode(Int.self, forKey: .reps)) ?? 0
-        weight = (try? container.decode(Double.self, forKey: .weight)) ?? 0
-        isCompleted = (try? container.decode(Bool.self, forKey: .isCompleted)) ?? false
+        reps = try container.decodeIfPresent(Int.self, forKey: .reps) ?? 0
+        weight = try container.decodeIfPresent(Double.self, forKey: .weight) ?? 0
+        isCompleted = try container.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
     }
 }
 
@@ -204,9 +204,9 @@ struct ExerciseLog: Identifiable, Codable, Hashable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = (try? container.decode(UUID.self, forKey: .id)) ?? UUID()
-        date = (try? container.decode(Date.self, forKey: .date)) ?? Date()
-        sets = (try? container.decode([ExerciseSet].self, forKey: .sets)) ?? []
-        notes = (try? container.decode(String.self, forKey: .notes)) ?? ""
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        date = try container.decodeIfPresent(Date.self, forKey: .date) ?? Date()
+        sets = try container.decodeIfPresent([ExerciseSet].self, forKey: .sets) ?? []
+        notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
     }
 }

@@ -30,9 +30,9 @@ struct ProgramTemplate: Codable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        name = (try? container.decode(String.self, forKey: .name)) ?? "Program"
-        notes = try? container.decode(String.self, forKey: .notes)
-        days = (try? container.decode([DayTemplate].self, forKey: .days)) ?? []
+        name = try container.decode(String.self, forKey: .name)
+        notes = try container.decodeIfPresent(String.self, forKey: .notes)
+        days = try container.decodeIfPresent([DayTemplate].self, forKey: .days) ?? []
     }
 
     func toProgram() -> WorkoutProgram {
@@ -53,10 +53,6 @@ struct ProgramTemplate: Codable {
             }
         )
     }
-}
-
-struct ProgramTemplateContainer: Codable {
-    var programs: [ProgramTemplate]
 }
 
 struct DetailedProgramPayload: Decodable {
@@ -82,17 +78,32 @@ struct DetailedProgramPayload: Decodable {
 
         init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
-            order = try? container.decode(Int.self, forKey: .order)
-            exercise = (try? container.decode(String.self, forKey: .exercise)) ?? "Exercise"
-            if let intValue = try? container.decode(Int.self, forKey: .sets) {
-                sets = intValue
-            } else if let stringValue = try? container.decode(String.self, forKey: .sets) {
-                sets = Int(stringValue.filter(\.isNumber))
+            order = try container.decodeIfPresent(Int.self, forKey: .order)
+            exercise = try container.decode(String.self, forKey: .exercise)
+            if let text = try? container.decode(String.self, forKey: .sets) {
+                guard let count = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                    throw ProgramImportError.invalidCount
+                }
+                sets = count
             } else {
-                sets = nil
+                sets = try container.decodeIfPresent(Int.self, forKey: .sets)
             }
-            reps = try? container.decode(String.self, forKey: .reps)
-            load = try? container.decode(String.self, forKey: .load)
+            if let sets, sets < 0 {
+                throw ProgramImportError.invalidCount
+            }
+            if let number = try? container.decode(Int.self, forKey: .reps) {
+                reps = String(number)
+            } else {
+                reps = try container.decodeIfPresent(String.self, forKey: .reps)
+            }
+            if reps?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("-") == true {
+                throw ProgramImportError.invalidSet
+            }
+            if let number = try? container.decode(Double.self, forKey: .load) {
+                load = String(number)
+            } else {
+                load = try container.decodeIfPresent(String.self, forKey: .load)
+            }
         }
     }
 
@@ -132,15 +143,15 @@ struct DetailedProgramPayload: Decodable {
         repRangeAccessories = try? container.decode(String.self, forKey: .repRangeAccessories)
         rirTarget = try? container.decode(String.self, forKey: .rirTarget)
         restSeconds = try? container.decode(RestSeconds.self, forKey: .restSeconds)
-        schedule = try? container.decode([String: String].self, forKey: .schedule)
-        sessions = try? container.decode([String: [SessionExercise]].self, forKey: .sessions)
+        schedule = try container.decodeIfPresent([String: String].self, forKey: .schedule)
+        sessions = try container.decode([String: [SessionExercise]].self, forKey: .sessions)
         nutritionRules = try? container.decode([String: String].self, forKey: .nutritionRules)
     }
 
-    func toTemplate() -> ProgramTemplate {
+    func toTemplate(remainingSets: inout Int) throws -> ProgramTemplate {
         let notesText = buildProgramNotes()
         let notes = notesText.isEmpty ? nil : notesText
-        let days = buildDays()
+        let days = try buildDays(remainingSets: &remainingSets)
         return ProgramTemplate(name: programName, notes: notes, days: days)
     }
 
@@ -183,23 +194,17 @@ struct DetailedProgramPayload: Decodable {
         return lines.joined(separator: "\n")
     }
 
-    private func buildDays() -> [ProgramTemplate.DayTemplate] {
+    private func buildDays(remainingSets: inout Int) throws -> [ProgramTemplate.DayTemplate] {
         let sessionMap = sessions ?? [:]
         let scheduleEntries = orderedSchedule()
-        if !scheduleEntries.isEmpty {
-            return scheduleEntries.map { weekday, sessionName in
-                let exercises = buildExercises(for: sessionName, from: sessionMap)
-                return ProgramTemplate.DayTemplate(
-                    name: "\(weekday) - \(sessionName)",
-                    exercises: exercises
-                )
-            }
-        }
-
-        let fallback = sessionMap.keys.sorted()
-        return fallback.map { sessionName in
-            let exercises = buildExercises(for: sessionName, from: sessionMap)
-            return ProgramTemplate.DayTemplate(name: sessionName, exercises: exercises)
+        let names = scheduleEntries.isEmpty
+            ? sessionMap.keys.sorted().map { ($0, $0) }
+            : scheduleEntries.map { ("\($0.0) - \($0.1)", $0.1) }
+        return try names.map { name, session in
+            let exercises = try buildExercises(
+                for: session, from: sessionMap, remainingSets: &remainingSets
+            )
+            return ProgramTemplate.DayTemplate(name: name, exercises: exercises)
         }
     }
 
@@ -218,13 +223,16 @@ struct DetailedProgramPayload: Decodable {
 
     private func buildExercises(
         for sessionName: String,
-        from sessionMap: [String: [SessionExercise]]
-    ) -> [ProgramTemplate.ExerciseTemplate] {
+        from sessionMap: [String: [SessionExercise]],
+        remainingSets: inout Int
+    ) throws -> [ProgramTemplate.ExerciseTemplate] {
         guard let sessionExercises = sessionMap[sessionName] else { return [] }
         let sorted = sessionExercises.sorted { ($0.order ?? 999) < ($1.order ?? 999) }
-        return sorted.map { item in
+        return try sorted.map { item in
             let repsValue = parseReps(from: item.reps)
             let setCount = item.sets ?? 0
+            guard max(1, setCount) <= remainingSets else { throw ProgramImportError.tooManySets }
+            remainingSets -= max(1, setCount)
             let sets = setCount > 0
                 ? Array(repeating: ExerciseSet(reps: repsValue, weight: 0), count: setCount)
                 : nil
@@ -263,35 +271,85 @@ struct DetailedProgramPayload: Decodable {
     }
 }
 
-struct DetailedProgramContainer: Decodable {
-    var programs: [DetailedProgramPayload]
+enum ProgramImportError: LocalizedError {
+    case emptyProgramName
+    case invalidCount
+    case tooManySets
+    case invalidSet
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyProgramName: return "Each program needs a name."
+        case .invalidCount: return "The number of sets must be a non-negative integer."
+        case .tooManySets: return "A single import can contain at most 10,000 sets."
+        case .invalidSet: return "Repetitions and weight cannot be negative."
+        }
+    }
 }
 
 enum ProgramImport {
+    private enum Keys: String, CodingKey {
+        case programs
+        case programName = "program_name"
+    }
+
+    private enum Entry: Decodable {
+        case simple(ProgramTemplate)
+        case detailed(DetailedProgramPayload)
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: Keys.self)
+            if container.contains(.programName) {
+                self = .detailed(try DetailedProgramPayload(from: decoder))
+            } else {
+                self = .simple(try ProgramTemplate(from: decoder))
+            }
+        }
+    }
+
+    private struct Document: Decodable {
+        let entries: [Entry]
+
+        init(from decoder: Decoder) throws {
+            if let container = try? decoder.container(keyedBy: Keys.self) {
+                if container.contains(.programs) {
+                    entries = try container.decode([Entry].self, forKey: .programs)
+                } else {
+                    entries = [try Entry(from: decoder)]
+                }
+            } else {
+                entries = try [Entry](from: decoder)
+            }
+        }
+    }
+
     static func decodeTemplates(from data: Data) throws -> [ProgramTemplate] {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-
-        if let detailedContainer = try? decoder.decode(DetailedProgramContainer.self, from: data) {
-            return detailedContainer.programs.map { $0.toTemplate() }
+        // Include repeated sessions and count each exercise without sets as one
+        // slot, so a repeated list of empty exercises cannot grow unbounded.
+        var remainingSets = 10_000
+        let document = try JSONDecoder().decode(Document.self, from: data)
+        return try document.entries.map { entry in
+            let template: ProgramTemplate
+            switch entry {
+            case .simple(let value):
+                template = value
+                for day in value.days {
+                    for exercise in day.exercises {
+                        let sets = exercise.sets ?? []
+                        guard max(1, sets.count) <= remainingSets else { throw ProgramImportError.tooManySets }
+                        remainingSets -= max(1, sets.count)
+                        if sets.contains(where: { $0.reps < 0 || $0.weight < 0 }) {
+                            throw ProgramImportError.invalidSet
+                        }
+                    }
+                }
+            case .detailed(let value):
+                template = try value.toTemplate(remainingSets: &remainingSets)
+            }
+            guard !template.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw ProgramImportError.emptyProgramName
+            }
+            return template
         }
-
-        if let detailedArray = try? decoder.decode([DetailedProgramPayload].self, from: data) {
-            return detailedArray.map { $0.toTemplate() }
-        }
-
-        if let detailed = try? decoder.decode(DetailedProgramPayload.self, from: data) {
-            return [detailed.toTemplate()]
-        }
-
-        if let container = try? decoder.decode(ProgramTemplateContainer.self, from: data) {
-            return container.programs
-        }
-
-        if let array = try? decoder.decode([ProgramTemplate].self, from: data) {
-            return array
-        }
-
-        return [try decoder.decode(ProgramTemplate.self, from: data)]
     }
 }

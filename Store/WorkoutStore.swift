@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 @MainActor
 final class WorkoutStore: ObservableObject {
@@ -11,43 +12,29 @@ final class WorkoutStore: ObservableObject {
     @Published var lastError: String?
 
     private var isLoading = false
+    private var file: WorkoutFile
 
     init() {
+        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        self.file = WorkoutFile(url: folder.appendingPathComponent("workout-data.json"))
         self.data = AppData.empty()
         load()
-    }
-
-    private var dataURL: URL {
-        let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return folder.appendingPathComponent("workout-data.json")
     }
 
     func load() {
         isLoading = true
         defer { isLoading = false }
-
-        guard let raw = try? Data(contentsOf: dataURL) else {
-            data = AppData.sample()
-            return
-        }
-
         do {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            data = try decoder.decode(AppData.self, from: raw)
+            data = try file.load()
         } catch {
-            data = AppData.sample()
+            data = AppData.empty()
             lastError = "Failed to load saved data: \(error.localizedDescription)"
         }
     }
 
     private func save() {
         do {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let encoded = try encoder.encode(data)
-            try encoded.write(to: dataURL, options: [.atomic])
+            try file.save(data)
         } catch {
             lastError = "Failed to save data: \(error.localizedDescription)"
         }
@@ -59,10 +46,17 @@ final class WorkoutStore: ObservableObject {
     }
 
     func deletePrograms(at offsets: IndexSet) {
-        data.programs.remove(atOffsets: offsets)
+        var updated = data
+        updated.programs.remove(atOffsets: offsets)
+        if let selected = updated.selectedProgramId, !updated.programs.contains(where: { $0.id == selected }) {
+            updated.selectedProgramId = nil
+        }
+        data = updated
     }
 
     func importPrograms(from url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
             let raw = try Data(contentsOf: url)
             try importPrograms(from: raw)

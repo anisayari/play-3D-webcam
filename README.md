@@ -26,3 +26,25 @@ Exemple: `Resources/program.sample.json`
 - Les images de preview de programme sont generees dans l app et partageables via ShareLink
 - Icones exercices: par defaut SF Symbols; si tu ajoutes des images dans Assets avec le nom exact de l'exercice, elles seront utilisees
 - Quand tu ajoutes un nouveau fichier Swift, relance `xcodegen generate`
+
+### Contrôles de l’import
+
+Le tableau et l’objet `programs` peuvent combiner les deux formats. Chaque
+programme doit porter un nom. Une entrée mal formée annule tout l’import.
+Dans le format détaillé, `sets` accepte un entier positif ou nul, éventuellement
+entre guillemets. Une plage comme `"3-4"` serait ambiguë pour le nombre de séries.
+Pour `reps`, une plage comme `"8-12"` conserve le texte dans les notes et initialise
+chaque série à huit répétitions. La limite de 10 000 séries par import inclut les
+séances répétées dans le calendrier. Un exercice sans série compte pour une unité.
+
+L’application conserve une copie du fichier local illisible avant toute nouvelle
+écriture, sous le nom `workout-recovery-<UUID>.json` dans le dossier Documents.
+
+Depuis la racine du projet, les modèles et les imports peuvent être testés avec
+Swift 5.7 ou plus récent sans lancer le simulateur.
+
+```sh
+swiftc Models/WorkoutProgram.swift Models/AppData.swift Store/ProgramImport.swift \
+  Tests/ProgramImportChecks.swift -o /tmp/workout-import-checks
+/tmp/workout-import-checks
+```
